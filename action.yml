@@ -1,0 +1,95 @@
+﻿name: "pgveil StrictPIIGuard Schema Drift & Policy Gate"
+description: "Fail-closed PostgreSQL, SQL Server & MySQL/MariaDB PII schema scanner, masking.yaml validator, and StrictPIIGuard drift gate (exit code 10)."
+author: "THINK AI (pgveil.com)"
+branding:
+  icon: "shield"
+  color: "blue"
+
+inputs:
+  mode:
+    description: "Gate mode: 'diff' (compare masking.yaml against schema), 'validate' (offline policy syntax & rule check), or 'scan' (SQL DDL PII risk report)."
+    required: false
+    default: "diff"
+  policy:
+    description: "Path to masking.yaml policy file."
+    required: false
+    default: "./masking.yaml"
+  schema:
+    description: "Path to SQL CREATE TABLE DDL (.sql), schema-export.json, or CSV column export."
+    required: false
+    default: ""
+  dialect:
+    description: "Database dialect ('postgres', 'mssql', or 'mysql')."
+    required: false
+    default: "postgres"
+  domain:
+    description: "Optional synthetic staging email domain override (e.g. anon.staging.eu)."
+    required: false
+    default: ""
+  fail-on-missing:
+    description: "Exit with StrictPIIGuard code 10 when unmapped columns/tables are found in 'diff' mode."
+    required: false
+    default: "true"
+  fail-on-high:
+    description: "Exit with StrictPIIGuard code 10 when high-risk PII columns are found in 'scan' mode."
+    required: false
+    default: "false"
+  out:
+    description: "Optional output path for generated remediation YAML snippet or report."
+    required: false
+    default: ""
+
+runs:
+  using: "composite"
+  steps:
+    - name: Setup Node.js 22
+      uses: actions/setup-node@v4
+      with:
+        node-version: "22"
+
+    - name: Run pgveil StrictPIIGuard Policy Gate
+      shell: bash
+      env:
+        INPUT_MODE: ${{ inputs.mode }}
+        INPUT_POLICY: ${{ inputs.policy }}
+        INPUT_SCHEMA: ${{ inputs.schema }}
+        INPUT_DIALECT: ${{ inputs.dialect }}
+        INPUT_DOMAIN: ${{ inputs.domain }}
+        INPUT_FAIL_MISSING: ${{ inputs.fail-on-missing }}
+        INPUT_FAIL_HIGH: ${{ inputs.fail-on-high }}
+        INPUT_OUT: ${{ inputs.out }}
+      run: |
+        set -euo pipefail
+        CLI_ENTRY="${GITHUB_ACTION_PATH}/dist/cli.mjs"
+
+        ARGS=("${INPUT_MODE}")
+        if [[ "${INPUT_MODE}" == "diff" ]]; then
+          ARGS+=("--policy" "${INPUT_POLICY}")
+          if [[ -n "${INPUT_SCHEMA}" ]]; then
+            ARGS+=("--schema" "${INPUT_SCHEMA}")
+          fi
+          if [[ -n "${INPUT_DOMAIN}" ]]; then
+            ARGS+=("--domain" "${INPUT_DOMAIN}")
+          fi
+          if [[ -n "${INPUT_OUT}" ]]; then
+            ARGS+=("--out" "${INPUT_OUT}")
+          fi
+          if [[ "${INPUT_FAIL_MISSING}" == "true" ]]; then
+            ARGS+=("--fail-on-missing")
+          fi
+        elif [[ "${INPUT_MODE}" == "validate" ]]; then
+          ARGS+=("${INPUT_POLICY}")
+          if [[ -n "${INPUT_SCHEMA}" ]]; then
+            ARGS+=("--schema" "${INPUT_SCHEMA}")
+          fi
+        elif [[ "${INPUT_MODE}" == "scan" ]]; then
+          ARGS+=("${INPUT_SCHEMA}" "--dialect" "${INPUT_DIALECT}")
+          if [[ "${INPUT_FAIL_HIGH}" == "true" ]]; then
+            ARGS+=("--fail-on-high")
+          fi
+        else
+          echo "::error::Unsupported pgveil action mode '${INPUT_MODE}' (expected diff, validate, or scan)."
+          exit 1
+        fi
+
+        node "${CLI_ENTRY}" "${ARGS[@]}"
