@@ -1,5 +1,5 @@
 ﻿name: "pgveil StrictPIIGuard Schema Drift & Policy Gate"
-description: "Fail-closed PostgreSQL, SQL Server & MySQL/MariaDB PII schema scanner, masking.yaml validator, and StrictPIIGuard drift gate (exit code 10)."
+description: "Fail-closed PostgreSQL, SQL Server & MySQL PII scanner, masking.yaml validator, and StrictPIIGuard gate (exit 10)."
 author: "THINK AI (pgveil.com)"
 branding:
   icon: "shield"
